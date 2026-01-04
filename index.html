@@ -1,149 +1,267 @@
-<!DOCTYPE html>
-<html lang="pt-PT">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>SharePro - Ganhe a Divulgar</title>
+import React, { useState, useEffect } from 'react';
+import { 
+  TrendingUp, Users, Wallet, CheckCircle, XCircle, 
+  Camera, Send, LayoutDashboard, MessageSquare, 
+  LogOut, ShieldCheck, CreditCard, ExternalLink,
+  ChevronRight, AlertCircle, Loader2
+} from 'lucide-react';
+import { initializeApp } from 'firebase/app';
+import { 
+  getFirestore, collection, addDoc, onSnapshot, 
+  query, where, doc, updateDoc, getAuth, signInAnonymously 
+} from 'firebase/firestore';
+
+// --- CONFIGURAÇÃO FIREBASE ---
+const firebaseConfig = window.__firebase_config ? JSON.parse(window.__firebase_config) : {
+  apiKey: "AIzaSyDemoKey",
+  authDomain: "sharepro-demo.firebaseapp.com",
+  projectId: "sharepro-demo",
+  storageBucket: "sharepro-demo.appspot.com",
+  appId: "1:12345:web:demo"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth(app);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'sharepro-v1';
+
+const App = () => {
+  const [user, setUser] = useState(null);
+  const [view, setView] = useState('login'); // login, user_dash, admin_dash, contact
+  const [loading, setLoading] = useState(false);
+  const [tasks, setTasks] = useState([]);
+  const [mySubmissions, setMySubmissions] = useState([]);
+  const [pixKey, setPixKey] = useState('');
+  const [balance, setBalance] = useState(0);
+
+  // 1. Autenticação e Sincronização
+  useEffect(() => {
+    const init = async () => {
+      const cred = await signInAnonymously(auth);
+      setUser(cred.user);
+    };
+    init();
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
     
-    <!-- Tailwind CSS para o visual não falhar -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    
-    <!-- Bibliotecas Core (Versões Estáveis) -->
-    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
-    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-    
-    <!-- Ícones Lucide -->
-    <script src="https://unpkg.com/lucide@latest"></script>
+    // Escutar Tarefas Públicas
+    const qTasks = collection(db, 'artifacts', appId, 'public', 'data', 'campanhas');
+    const unsubTasks = onSnapshot(qTasks, (snap) => {
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      setTasks(list.length > 0 ? list : mockTasks);
+    });
 
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
-        * { font-family: 'Inter', sans-serif; box-sizing: border-box; }
-        body { background-color: #f8fafc; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-        .tab-active { background-color: #4f46e5; color: white; box-shadow: 0 10px 15px -3px rgba(79, 70, 229, 0.4); }
-        .card-anim { animation: slideUp 0.4s ease-out; }
-        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
-    </style>
-</head>
-<body>
-    <div id="root"></div>
+    // Escutar Minhas Submissões (Privado)
+    const qSub = collection(db, 'artifacts', appId, 'users', user.uid, 'submissoes');
+    const unsubSub = onSnapshot(qSub, (snap) => {
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      setMySubmissions(list);
+      const total = list.filter(s => s.status === 'aprovado').reduce((acc, curr) => acc + curr.valor, 0);
+      setBalance(total);
+    });
 
-    <script type="text/babel">
-        const { useState, useEffect } = React;
+    return () => { unsubTasks(); unsubSub(); };
+  }, [user]);
 
-        // Componente de Ícone que carrega sempre
-        const Icon = ({ name, className }) => {
-            useEffect(() => {
-                if (window.lucide) window.lucide.createIcons();
-            });
-            return <i data-lucide={name} className={className}></i>;
-        };
+  const mockTasks = [
+    { id: '1', titulo: 'Story Instagram: Café Central', valor: 2.50, desc: 'Postar e manter por 24h.' },
+    { id: '2', titulo: 'Status WhatsApp: Promoção', valor: 1.00, desc: 'Divulgar o link de desconto.' }
+  ];
 
-        const App = () => {
-            const [tab, setTab] = useState('tasks');
-            const [saldo, setSaldo] = useState(0.00);
-            const [alerta, setAlerta] = useState(false);
+  // 2. Funções de Negócio
+  const handleUploadProof = async (task) => {
+    setLoading(true);
+    // SIMULAÇÃO IA: Aqui entraria a chamada ao Gemini para validar o print
+    setTimeout(async () => {
+      try {
+        await addDoc(collection(db, 'artifacts', appId, 'users', user.uid, 'submissoes'), {
+          taskId: task.id,
+          titulo: task.titulo,
+          valor: task.valor,
+          status: 'pendente',
+          timestamp: Date.now(),
+          ia_score: Math.random() > 0.3 ? 'alto' : 'baixo' // Simulação IA
+        });
+        alert("Prova enviada! A nossa IA está a analisar o seu print.");
+        setLoading(false);
+      } catch (e) { console.error(e); }
+    }, 1500);
+  };
 
-            const jobs = [
-                { id: 1, rede: 'instagram', titulo: 'Postar Story: Café Central', recompensa: 2.50, cor: 'text-pink-500' },
-                { id: 2, rede: 'message-circle', titulo: 'Grupo WhatsApp: Promoção', recompensa: 1.00, cor: 'text-green-500' },
-                { id: 3, rede: 'video', titulo: 'TikTok: Review Produto', recompensa: 5.00, cor: 'text-black' }
-            ];
+  const handleSaque = () => {
+    if (balance < 20) return alert("Saldo mínimo de 20€ necessário.");
+    if (!pixKey) return alert("Insira a sua chave PIX.");
+    alert(`Pedido de saque enviado para a chave: ${pixKey}`);
+  };
 
-            const aceitar = (valor) => {
-                setSaldo(prev => prev + valor);
-                setAlerta(true);
-                setTimeout(() => setAlerta(false), 3000);
-            };
+  // --- INTERFACES ---
 
-            return (
-                <div className="max-w-md mx-auto min-h-screen flex flex-col relative pb-24">
-                    
-                    {/* Header */}
-                    <div className="bg-indigo-600 p-8 rounded-b-[3rem] text-white shadow-xl">
-                        <div className="flex justify-between items-center mb-8">
-                            <div className="flex items-center gap-2">
-                                <div className="bg-white p-1.5 rounded-lg"><Icon name="zap" className="w-5 h-5 text-indigo-600" /></div>
-                                <span className="font-black text-xl italic tracking-tighter">SHAREPRO</span>
-                            </div>
-                            <div className="bg-indigo-500 p-2 rounded-full border border-indigo-400">
-                                <Icon name="user" className="w-5 h-5" />
-                            </div>
-                        </div>
-                        
-                        <div className="text-center">
-                            <p className="text-xs font-bold text-indigo-200 uppercase tracking-widest mb-1">Saldo Disponível</p>
-                            <h2 className="text-5xl font-black italic">€{saldo.toFixed(2)}</h2>
-                        </div>
-                    </div>
+  const LoginScreen = () => (
+    <div className="flex flex-col items-center justify-center p-8 text-center min-h-screen bg-slate-900 text-white">
+      <div className="bg-indigo-600 p-4 rounded-3xl mb-6 shadow-2xl animate-bounce">
+        <TrendingUp size={48} />
+      </div>
+      <h1 className="text-4xl font-black italic tracking-tighter mb-2 italic">SHAREPRO</h1>
+      <p className="text-slate-400 text-sm mb-10">Ganhe dinheiro divulgando marcas reais no seu telemóvel.</p>
+      
+      <div className="w-full space-y-4">
+        <button onClick={() => setView('user_dash')} className="w-full bg-white text-slate-900 py-4 rounded-2xl font-black uppercase tracking-widest flex items-center justify-center gap-2">
+          Entrar como Divulgador <ChevronRight size={18} />
+        </button>
+        <button onClick={() => setView('admin_dash')} className="w-full bg-slate-800 text-slate-300 py-4 rounded-2xl font-bold border border-slate-700">
+          Aceder Painel Admin
+        </button>
+      </div>
+    </div>
+  );
 
-                    {/* Conteúdo Dinâmico */}
-                    <div className="p-6 flex-1">
-                        {alerta && (
-                            <div className="fixed top-5 left-1/2 -translate-x-1/2 bg-green-500 text-white px-6 py-3 rounded-full font-bold shadow-2xl z-50 flex items-center gap-2 animate-bounce">
-                                <Icon name="check" className="w-4 h-4" /> Tarefa Aceite!
-                            </div>
-                        )}
+  const UserDashboard = () => (
+    <div className="pb-24 animate-in fade-in duration-500">
+      <header className="bg-indigo-600 p-8 rounded-b-[3rem] text-white">
+        <div className="flex justify-between items-center mb-6">
+          <span className="font-black italic">SHAREPRO</span>
+          <button onClick={() => setView('contact')} className="bg-white/10 p-2 rounded-xl border border-white/20">
+            <MessageSquare size={20} />
+          </button>
+        </div>
+        <p className="text-xs font-bold text-indigo-200 uppercase tracking-widest">Saldo Disponível</p>
+        <h2 className="text-5xl font-black italic">€{balance.toFixed(2)}</h2>
+      </header>
 
-                        {tab === 'tasks' ? (
-                            <div className="card-anim space-y-4">
-                                <h3 className="font-black text-lg text-slate-800">Tarefas Disponíveis</h3>
-                                {jobs.map(job => (
-                                    <div key={job.id} className="bg-white p-5 rounded-[2rem] border border-slate-100 shadow-sm flex flex-col gap-4">
-                                        <div className="flex justify-between items-center">
-                                            <div className="flex items-center gap-3">
-                                                <div className="bg-slate-50 p-3 rounded-2xl">
-                                                    <Icon name={job.rede} className={`w-5 h-5 ${job.cor}`} />
-                                                </div>
-                                                <div>
-                                                    <p className="font-bold text-sm text-slate-800">{job.titulo}</p>
-                                                    <p className="text-[10px] text-slate-400 font-bold uppercase">Verificado</p>
-                                                </div>
-                                            </div>
-                                            <span className="font-black text-indigo-600 text-sm">+€{job.recompensa.toFixed(2)}</span>
-                                        </div>
-                                        <button 
-                                            onClick={() => aceitar(job.recompensa)}
-                                            className="w-full bg-slate-900 text-white py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest active:scale-95 transition-all"
-                                        >
-                                            Divulgar Agora
-                                        </button>
-                                    </div>
-                                ))}
-                            </div>
-                        ) : (
-                            <div className="card-anim text-center pt-10">
-                                <div className="bg-indigo-100 w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-4">
-                                    <Icon name="wallet" className="w-10 h-10 text-indigo-600" />
-                                </div>
-                                <h3 className="font-black text-xl">A Tua Carteira</h3>
-                                <p className="text-slate-500 text-sm mt-2 px-6">Trabalha mais para atingir o limite de levantamento de €20.00!</p>
-                            </div>
-                        )}
-                    </div>
+      <div className="p-6 space-y-6">
+        {/* Bloco de Saque */}
+        <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100">
+          <h3 className="font-bold flex items-center gap-2 mb-4 text-slate-800">
+            <CreditCard size={18} className="text-indigo-600" /> Levantar via PIX
+          </h3>
+          <input 
+            type="text" 
+            placeholder="Chave PIX ou MBWay" 
+            className="w-full p-4 bg-slate-50 rounded-xl border border-slate-100 mb-3 text-sm"
+            value={pixKey}
+            onChange={(e) => setPixKey(e.target.value)}
+          />
+          <button 
+            onClick={handleSaque}
+            className={`w-full py-3 rounded-xl font-black text-xs uppercase tracking-widest transition-all ${balance >= 20 ? 'bg-green-500 text-white shadow-lg' : 'bg-slate-100 text-slate-400'}`}
+          >
+            Solicitar Saque (Min. 20€)
+          </button>
+        </div>
 
-                    {/* Menu de Navegação */}
-                    <nav className="fixed bottom-6 left-1/2 -translate-x-1/2 w-[90%] max-w-sm bg-slate-900 p-2 rounded-[2.5rem] shadow-2xl flex justify-between items-center z-40 border border-white/10">
-                        <button 
-                            onClick={() => setTab('tasks')}
-                            className={`flex-1 flex justify-center py-4 rounded-[2rem] transition-all ${tab === 'tasks' ? 'tab-active' : 'text-slate-400'}`}
-                        >
-                            <Icon name="layout-grid" className="w-6 h-6" />
-                        </button>
-                        <button 
-                            onClick={() => setTab('wallet')}
-                            className={`flex-1 flex justify-center py-4 rounded-[2rem] transition-all ${tab === 'wallet' ? 'tab-active' : 'text-slate-400'}`}
-                        >
-                            <Icon name="wallet" className="w-6 h-6" />
-                        </button>
-                    </nav>
-                </div>
-            );
-        };
+        {/* Campanhas */}
+        <h3 className="font-black text-lg text-slate-800 px-2 flex items-center gap-2">
+          <ShieldCheck size={20} className="text-indigo-600" /> Tarefas Disponíveis
+        </h3>
+        {tasks.map(t => (
+          <div key={t.id} className="bg-white p-5 rounded-[2rem] shadow-sm border border-slate-100 space-y-4">
+            <div className="flex justify-between">
+              <div>
+                <p className="font-bold text-slate-800">{t.titulo}</p>
+                <p className="text-[10px] text-slate-400 uppercase font-black">{t.desc}</p>
+              </div>
+              <span className="text-indigo-600 font-black">€{t.valor.toFixed(2)}</span>
+            </div>
+            <button 
+              disabled={loading}
+              onClick={() => handleUploadProof(t)}
+              className="w-full bg-slate-900 text-white py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center gap-2"
+            >
+              {loading ? <Loader2 className="animate-spin" size={16} /> : <><Camera size={16} /> Enviar Print (IA)</>}
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 
-        const root = ReactDOM.createRoot(document.getElementById('root'));
-        root.render(<App />);
-    </script>
-</body>
-</html>
+  const AdminDashboard = () => (
+    <div className="p-6 space-y-6 bg-slate-50 min-h-screen">
+      <div className="flex justify-between items-center">
+        <h2 className="text-2xl font-black text-slate-900">Admin Panel</h2>
+        <button onClick={() => setView('login')} className="p-2 text-slate-400"><LogOut /></button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        <div className="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 text-center">
+          <p className="text-[10px] font-bold text-slate-400 uppercase">Total Pagamentos</p>
+          <p className="text-xl font-black text-indigo-600">€1,240.00</p>
+        </div>
+        <div className="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 text-center">
+          <p className="text-[10px] font-bold text-slate-400 uppercase">Divulgadores</p>
+          <p className="text-xl font-black text-slate-900">42</p>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100">
+        <h3 className="font-black text-sm mb-4">Aprovações IA (Recentes)</h3>
+        <div className="space-y-3">
+          {mySubmissions.map(s => (
+            <div key={s.id} className="flex justify-between items-center p-3 bg-slate-50 rounded-xl border border-slate-100">
+              <div className="text-[10px]">
+                <p className="font-bold">{s.titulo}</p>
+                <p className={s.ia_score === 'alto' ? 'text-green-500' : 'text-amber-500'}>IA Score: {s.ia_score}</p>
+              </div>
+              <button className="bg-indigo-600 text-white px-3 py-1 rounded-lg text-[10px] font-bold">Pagar</button>
+            </div>
+          ))}
+          {mySubmissions.length === 0 && <p className="text-center text-xs text-slate-400 italic py-4">Nenhuma prova pendente no momento.</p>}
+        </div>
+      </div>
+
+      <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100">
+        <h3 className="font-black text-sm mb-4">Novos Clientes em Potencial</h3>
+        <p className="text-xs text-slate-500 leading-relaxed mb-4">
+          Marcas que demonstraram interesse no seu modelo de divulgação.
+        </p>
+        <div className="bg-indigo-50 p-4 rounded-2xl flex items-center gap-3">
+          <div className="bg-white p-2 rounded-lg text-indigo-600"><Users size={16}/></div>
+          <div className="text-xs">
+            <p className="font-bold">Restaurante Gourmet X</p>
+            <p className="text-slate-400">Ver Proposta Enviada</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  const ContactScreen = () => (
+    <div className="p-8 text-center min-h-screen bg-white">
+      <div className="w-20 h-20 bg-indigo-100 rounded-full flex items-center justify-center mx-auto mb-6">
+        <MessageSquare size={32} className="text-indigo-600" />
+      </div>
+      <h2 className="text-2xl font-black text-slate-800 mb-2">Fale Connosco</h2>
+      <p className="text-slate-500 text-sm mb-8">Precisa de ajuda com o seu saque ou quer anunciar como marca?</p>
+      
+      <div className="space-y-4">
+        <a href="https://wa.me/351000000000" className="w-full bg-green-500 text-white py-4 rounded-2xl font-black uppercase tracking-widest flex items-center justify-center gap-2">
+          Suporte WhatsApp
+        </a>
+        <button onClick={() => setView('user_dash')} className="text-slate-400 text-sm font-bold">Voltar ao Painel</button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="max-w-md mx-auto min-h-screen bg-slate-50 shadow-2xl relative overflow-x-hidden">
+      {view === 'login' && <LoginScreen />}
+      {view === 'user_dash' && <UserDashboard />}
+      {view === 'admin_dash' && <AdminDashboard />}
+      {view === 'contact' && <ContactScreen />}
+
+      {/* Navegação Inferior (Fixa para Divulgador) */}
+      {view === 'user_dash' && (
+        <nav className="fixed bottom-6 left-1/2 -translate-x-1/2 w-[90%] max-w-sm bg-slate-900 p-2 rounded-[2rem] flex justify-between items-center shadow-2xl z-50 border border-white/10">
+          <button onClick={() => setView('user_dash')} className="flex-1 py-4 flex justify-center text-white"><LayoutDashboard size={24}/></button>
+          <button onClick={() => setView('contact')} className="flex-1 py-4 flex justify-center text-slate-500"><MessageSquare size={24}/></button>
+          <button onClick={() => setView('login')} className="flex-1 py-4 flex justify-center text-slate-500"><LogOut size={24}/></button>
+        </nav>
+      )}
+    </div>
+  );
+};
+
+export default App;
 
